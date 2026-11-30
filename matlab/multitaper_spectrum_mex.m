@@ -71,7 +71,9 @@ window_params = [length(data)/Fs length(data)/Fs];
 parameter_names = {'NFFT_val', 'detrend_opt', 'weighting', 'plot_on', 'verbose', 'xyflip', 'tapers', 'taper_eigenvalues'};
 num_positional = length(varargin);
 for arg_ind = 1:length(varargin)
-    if (ischar(varargin{arg_ind}) || isstring(varargin{arg_ind})) && any(strcmpi(varargin{arg_ind}, parameter_names))
+    %strcmpi returns false for non-text inputs, so no ischar/isstring test is needed
+    %(isstring does not exist before R2016b)
+    if any(strcmpi(varargin{arg_ind}, parameter_names))
         num_positional = arg_ind - 1;
         break
     end
