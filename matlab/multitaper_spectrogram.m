@@ -2,7 +2,7 @@ function [mt_spectrogram,stimes,sfreqs] = multitaper_spectrogram(varargin)
 %MULTITAPER_SPECTROGRAM  Compute the multitaper spectrogram for time series data
 %
 %   Usage:
-%       [spect,stimes,sfreqs] = multitaper_spectrogram(data, Fs, frequency_range, taper_params, window_params, NFFT_val, detrend_opt, weighting, plot_on, verbose, xyflip)
+%       [spect,stimes,sfreqs] = multitaper_spectrogram(data, Fs, frequency_range, taper_params, window_params, NFFT, detrend_opt, weighting, plot_on, verbose, xyflip)
 %       [spect,stimes,sfreqs] = multitaper_spectrogram(data, Fs, 'Name', Value, ...)
 %
 %   Input:
@@ -13,8 +13,8 @@ function [mt_spectrogram,stimes,sfreqs] = multitaper_spectrogram(varargin)
 %       frequency_range: 1x2 vector - [<min frequency>, <max frequency>] (default: [0 nyquist])
 %       taper_params: 1x2 vector - [<time-halfbandwidth product>, <number of tapers>] (default: [5 9])
 %       window_params: 1x2 vector - [window size (seconds), step size (seconds)] (default: [5 1])
-%       NFFT_val: double - minimum FFT length; the FFT uses max(2^nextpow2(<window samples>),
-%                 2^nextpow2(NFFT_val)), so larger values add zero padding for interpolation (default: 0)
+%       NFFT: double - minimum FFT length; the FFT uses max(2^nextpow2(<window samples>),
+%             2^nextpow2(NFFT)), so larger values add zero padding for interpolation (default: 0)
 %       detrend_opt: string - detrend data window ('linear' (default), 'constant', 'off')
 %       weighting: string - weighting of tapers ('unity' (default), 'eigen', 'adapt')
 %       plot_on: boolean to plot results (default: true)

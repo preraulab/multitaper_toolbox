@@ -2,7 +2,7 @@ function [mt_spectrum, sfreqs] = multitaper_spectrum(data, Fs, varargin)
 %MULTITAPER_SPECTRUM  Compute the multitaper spectrum for time series data
 %
 %   Usage:
-%       [spect,sfreqs] = multitaper_spectrum(data, Fs, frequency_range, taper_params, NFFT_val, detrend_opt, weighting, plot_on, verbose, xyflip)
+%       [spect,sfreqs] = multitaper_spectrum(data, Fs, frequency_range, taper_params, NFFT, detrend_opt, weighting, plot_on, verbose, xyflip)
 %       [spect,sfreqs] = multitaper_spectrum(data, Fs, 'Name', Value, ...)
 %
 %   The inputs are the same as multitaper_spectrogram, except window_params: the spectrum uses a
@@ -15,8 +15,8 @@ function [mt_spectrum, sfreqs] = multitaper_spectrum(data, Fs, varargin)
 %       (Can be positional or name-value pair arguments)
 %       frequency_range: 1x2 vector - [<min frequency>, <max frequency>] (default: [0 nyquist])
 %       taper_params: 1x2 vector - [<time-halfbandwidth product>, <number of tapers>] (default: [5 9])
-%       NFFT_val: double - minimum FFT length; the FFT uses max(2^nextpow2(<window samples>),
-%                 2^nextpow2(NFFT_val)), so larger values add zero padding for interpolation (default: 0)
+%       NFFT: double - minimum FFT length; the FFT uses max(2^nextpow2(<window samples>),
+%             2^nextpow2(NFFT)), so larger values add zero padding for interpolation (default: 0)
 %       detrend_opt: string - detrend data window ('linear' (default), 'constant', 'off')
 %       weighting: string - weighting of tapers ('unity' (default), 'eigen', 'adapt')
 %       plot_on: boolean to plot results (default: true)
@@ -63,14 +63,20 @@ function [mt_spectrum, sfreqs] = multitaper_spectrum(data, Fs, varargin)
 assert(nargin>= 2, 'Must include data and sampling rate (Fs)');
 
 %The spectrum takes the same optional inputs as multitaper_spectrogram, minus window_params.
-%Count the positional optional inputs: they end at the first parameter name. Option values such
-%as 'linear' or 'eigen' are positional values, not parameter names. strcmpi returns false for
-%non-text inputs, so no ischar/isstring test is needed (isstring does not exist before R2016b).
+%Count the positional optional inputs: they end at the first parameter name. Names are matched
+%the way inputParser matches them (case-insensitive, and a leading part of a name counts, e.g. the
+%documented 'NFFT' for 'NFFT_val'). Option values such as 'linear' or 'eigen' are not the start
+%of any parameter name, so they are correctly treated as positional values.
 parameter_names = {'frequency_range', 'taper_params', 'window_params', 'NFFT_val', 'detrend_opt', ...
     'weighting', 'plot_on', 'verbose', 'xyflip', 'tapers', 'taper_eigenvalues'};
 num_positional = length(varargin);
 for arg_ind = 1:length(varargin)
-    if any(strcmpi(varargin{arg_ind}, parameter_names))
+    arg = varargin{arg_ind};
+    %isa is used rather than isstring, which does not exist before R2016b
+    if isa(arg, 'string')
+        arg = char(arg);
+    end
+    if ischar(arg) && ~isempty(arg) && any(strncmpi(arg, parameter_names, length(arg)))
         num_positional = arg_ind - 1;
         break
     end
