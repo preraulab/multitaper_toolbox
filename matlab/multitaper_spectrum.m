@@ -63,20 +63,14 @@ function [mt_spectrum, sfreqs] = multitaper_spectrum(data, Fs, varargin)
 assert(nargin>= 2, 'Must include data and sampling rate (Fs)');
 
 %The spectrum takes the same optional inputs as multitaper_spectrogram, minus window_params.
-%Count the positional optional inputs: they end at the first parameter name. Names are matched
-%the way inputParser matches them (case-insensitive, and a leading part of a name counts, e.g. the
-%documented 'NFFT' for 'NFFT_val'). Option values such as 'linear' or 'eigen' are not the start
-%of any parameter name, so they are correctly treated as positional values.
+%Count the positional optional inputs: they end at the first parameter name. Option values such
+%as 'linear' or 'eigen' are positional values, not parameter names. strcmpi returns false for
+%non-text inputs, so no ischar/isstring test is needed (isstring does not exist before R2016b).
 parameter_names = {'frequency_range', 'taper_params', 'window_params', 'NFFT_val', 'detrend_opt', ...
     'weighting', 'plot_on', 'verbose', 'xyflip', 'tapers', 'taper_eigenvalues'};
 num_positional = length(varargin);
 for arg_ind = 1:length(varargin)
-    arg = varargin{arg_ind};
-    %isa is used rather than isstring, which does not exist before R2016b
-    if isa(arg, 'string')
-        arg = char(arg);
-    end
-    if ischar(arg) && ~isempty(arg) && any(strncmpi(arg, parameter_names, length(arg)))
+    if any(strcmpi(varargin{arg_ind}, parameter_names))
         num_positional = arg_ind - 1;
         break
     end
