@@ -13,8 +13,8 @@ function [mt_spectrogram, stimes, sfreqs] = multitaper_spectrogram_mex(varargin)
 %       frequency_range: 1x2 vector - [<min frequency>, <max frequency>] (default: [0 nyquist])
 %       taper_params: 1x2 vector - [<time-halfbandwidth product>, <number of tapers>] (default: [5 9])
 %       window_params: 1x2 vector - [window size (seconds), step size (seconds)] (default: [5 1])
-%       NFFT_val: double - FFT length, rounded up to a power of 2; adds zero padding for interpolation
-%                 (default: 0, which uses 2^nextpow2(<window samples>))
+%       NFFT_val: double - minimum FFT length; the FFT uses max(2^nextpow2(<window samples>),
+%                 2^nextpow2(NFFT_val)), so larger values add zero padding for interpolation (default: 0)
 %       detrend_opt: string - detrend data window ('linear' (default), 'constant', 'off')
 %       weighting: string - weighting of tapers ('unity' (default), 'eigen', 'adapt')
 %       plot_on: boolean to plot results (default: true)
@@ -335,12 +335,10 @@ window_start = 1:winstep_samples:N-winsize_samples+1;
 %Number of windows
 num_windows = length(window_start);
 
-%Number of points in the FFT
-if NFFT_val == 0
-    nfft = 2^(nextpow2(winsize_samples));
-else
-    nfft = 2^nextpow2(NFFT_val);
-end
+%Number of points in the FFT: at least the window length rounded up to a power of 2, so the data
+%are never truncated; a larger NFFT_val adds zero padding. This matches the compiled mex
+%(multitaper_spectrogram_coder). NFFT_val = 0 gives 2^nextpow2(0) = 1, i.e. the window-based default.
+nfft = max(2^nextpow2(winsize_samples), 2^nextpow2(NFFT_val));
 end
 
 %% DISPLAY SPECTROGRAM PROPERTIES

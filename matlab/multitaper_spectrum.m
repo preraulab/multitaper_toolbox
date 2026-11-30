@@ -15,8 +15,8 @@ function [mt_spectrum, sfreqs] = multitaper_spectrum(data, Fs, varargin)
 %       (Can be positional or name-value pair arguments)
 %       frequency_range: 1x2 vector - [<min frequency>, <max frequency>] (default: [0 nyquist])
 %       taper_params: 1x2 vector - [<time-halfbandwidth product>, <number of tapers>] (default: [5 9])
-%       NFFT_val: double - FFT length, rounded up to a power of 2; adds zero padding for interpolation
-%                 (default: 0, which uses 2^nextpow2(<window samples>))
+%       NFFT_val: double - minimum FFT length; the FFT uses max(2^nextpow2(<window samples>),
+%                 2^nextpow2(NFFT_val)), so larger values add zero padding for interpolation (default: 0)
 %       detrend_opt: string - detrend data window ('linear' (default), 'constant', 'off')
 %       weighting: string - weighting of tapers ('unity' (default), 'eigen', 'adapt')
 %       plot_on: boolean to plot results (default: true)
