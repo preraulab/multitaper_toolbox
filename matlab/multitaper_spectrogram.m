@@ -2,23 +2,26 @@ function [mt_spectrogram,stimes,sfreqs] = multitaper_spectrogram(varargin)
 %MULTITAPER_SPECTROGRAM  Compute the multitaper spectrogram for time series data
 %
 %   Usage:
-%       [spect,stimes,sfreqs] = multitaper_spectrogram(data, Fs, frequency_range, taper_params, window_params, min_NFFT, detrend_opt, weighting, plot_on, verbose)
+%       [spect,stimes,sfreqs] = multitaper_spectrogram(data, Fs, frequency_range, taper_params, window_params, NFFT_val, detrend_opt, weighting, plot_on, verbose, xyflip)
+%       [spect,stimes,sfreqs] = multitaper_spectrogram(data, Fs, 'Name', Value, ...)
 %
 %   Input:
-%       data: <number of samples> x 1  vector - time series data-- required
-%       Fs: double - sampling frequency in Hz  -- required
+%       data: <number of samples> x 1 vector - time series data -- required
+%       Fs: double - sampling frequency in Hz -- required
 %
 %       (Can be positional or name-value pair arguments)
 %       frequency_range: 1x2 vector - [<min frequency>, <max frequency>] (default: [0 nyquist])
 %       taper_params: 1x2 vector - [<time-halfbandwidth product>, <number of tapers>] (default: [5 9])
 %       window_params: 1x2 vector - [window size (seconds), step size (seconds)] (default: [5 1])
-%       NFFT: double - NFFT size, adds zero padding for interpolation (closest 2^x) (default: 2^(nextpow2(<window samples>))
-%       detrend_opt: string - detrend data window ('linear' (default), 'constant', 'off');
-%       weighting: string - weighting of tapers ('unity' (default), 'eigen', 'adapt');
+%       NFFT_val: double - FFT length, rounded up to a power of 2; adds zero padding for interpolation
+%                 (default: 0, which uses 2^nextpow2(<window samples>))
+%       detrend_opt: string - detrend data window ('linear' (default), 'constant', 'off')
+%       weighting: string - weighting of tapers ('unity' (default), 'eigen', 'adapt')
 %       plot_on: boolean to plot results (default: true)
 %       verbose: boolean to display spectrogram properties (default: true)
+%       xyflip: boolean - return the spectrogram as TxF instead of FxT (default: false)
 %
-%   (Name-value only)
+%       (Name-value only)
 %       tapers: <window samples> x <number of tapers> matrix - precomputed DPSS tapers, e.g. from
 %               dpss(<window samples>, TW, K). Skips taper computation so tapers can be reused across
 %               calls; the number of tapers comes from the matrix (taper_params is only used for display).
