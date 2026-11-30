@@ -16,6 +16,13 @@ function [mt_spectrum, sfreqs] = multitaper_spectrum_mex(data, Fs, frequency_ran
 %   plot_on: boolean to plot results (default: true)
 %   verbose: boolean to display spectrogram properties (default: true)
 %
+%   (Name-value only)
+%   tapers: <number of samples> x <number of tapers> matrix - precomputed DPSS tapers, e.g. from
+%           dpss(length(data), TW, K). Skips taper computation so tapers can be reused across many
+%           signals of the same length; the number of tapers comes from the matrix.
+%   taper_eigenvalues: <number of tapers> x 1 vector - eigenvalues of the supplied tapers (second
+%           output of dpss). Required only for 'eigen' or 'adapt' weighting.
+%
 %   Output:
 %   spect: FxT matrix of spectral power
 %   sfreqs: 1XF vector of frequency bins for the spectrogram
@@ -25,6 +32,10 @@ function [mt_spectrum, sfreqs] = multitaper_spectrum_mex(data, Fs, frequency_ran
 %       t = (1/Fs):(1/Fs):100;
 %       y = 2*sin(2*pi*t*15) + sin(2*pi*t*10) + .3*sin(2*pi*t*5);
 %       [spect, sfreqs] = multitaper_spectrum_mex(y,Fs,[.5 30],[5 9]);
+%
+%       %Reuse precomputed tapers across many signals of the same length
+%       [tapers, eigenvalues] = dpss(length(y), 5, 9);
+%       [spect, sfreqs] = multitaper_spectrum_mex(y,Fs,[.5 30],[5 9],'tapers',tapers,'plot_on',false);
 %
 %   This code is companion to the paper:
 %         "Sleep Neurophysiological Dynamics Through the Lens of Multitaper Spectral Analysis"
@@ -55,15 +66,34 @@ end
 %Set the spectrum to be one big window
 window_params = [length(data)/Fs length(data)/Fs];
 
-%Set default for plot_on
-if length(varargin)<4 || isempty(varargin{4})
-    plot_on = true;
-else
-    plot_on = varargin{4};
+%Count the positional optional inputs: they end at the first parameter name (e.g. 'tapers').
+%Option values such as 'linear' or 'eigen' are positional values, not parameter names.
+parameter_names = {'NFFT_val', 'detrend_opt', 'weighting', 'plot_on', 'verbose', 'xyflip', 'tapers', 'taper_eigenvalues'};
+num_positional = length(varargin);
+for arg_ind = 1:length(varargin)
+    if (ischar(varargin{arg_ind}) || isstring(varargin{arg_ind})) && any(strcmpi(varargin{arg_ind}, parameter_names))
+        num_positional = arg_ind - 1;
+        break
+    end
 end
 
-%Do not do the spectrogram plotting
-varargin{4} = false;
+%Read plot_on (default true), then turn off the spectrogram's own plotting
+plot_on = true;
+plot_on_name_ind = find(strcmpi(varargin(num_positional+1:end), 'plot_on'), 1) + num_positional;
+if num_positional >= 4
+    %plot_on given positionally (the original behavior)
+    if ~isempty(varargin{4})
+        plot_on = varargin{4};
+    end
+    varargin{4} = false;
+elseif ~isempty(plot_on_name_ind)
+    %plot_on given as a name-value pair
+    plot_on = varargin{plot_on_name_ind + 1};
+    varargin{plot_on_name_ind + 1} = false;
+else
+    %plot_on not given
+    varargin = [varargin, {'plot_on', false}];
+end
 
 try
     [mt_spectrum, ~, sfreqs] = multitaper_spectrogram_mex(data, Fs, frequency_range, taper_params, window_params, varargin{:});

@@ -18,6 +18,13 @@ function [mt_spectrogram,stimes,sfreqs] = multitaper_spectrogram(varargin)
 %       plot_on: boolean to plot results (default: true)
 %       verbose: boolean to display spectrogram properties (default: true)
 %
+%   (Name-value only)
+%       tapers: <window samples> x <number of tapers> matrix - precomputed DPSS tapers, e.g. from
+%               dpss(<window samples>, TW, K). Skips taper computation so tapers can be reused across
+%               calls; the number of tapers comes from the matrix (taper_params is only used for display).
+%       taper_eigenvalues: <number of tapers> x 1 vector - eigenvalues of the supplied tapers (second
+%               output of dpss). Required only for 'eigen' or 'adapt' weighting.
+%
 %   Output:
 %       spect: FxT matrix of spectral power
 %       stimes: 1xT vector of times for the center of the spectral bins
@@ -62,7 +69,7 @@ function [mt_spectrogram,stimes,sfreqs] = multitaper_spectrogram(varargin)
 
 %% PROCESS DATA AND PARAMETERS
 %Process user input
-[data, Fs, frequency_range, time_bandwidth, num_tapers, winsize_samples, winstep_samples, window_start, num_windows, nfft, detrend_opt, weighting, plot_on, verbose, xyflip] = process_input(varargin{:});
+[data, Fs, frequency_range, time_bandwidth, num_tapers, winsize_samples, winstep_samples, window_start, num_windows, nfft, detrend_opt, weighting, plot_on, verbose, xyflip, DPSS_tapers, DPSS_eigen] = process_input(varargin{:});
 
 %Set up and display spectrogram parameters
 [window_idxs, stimes, sfreqs, freq_inds] = get_windows(Fs, nfft, frequency_range, window_start, winsize_samples);
@@ -86,8 +93,10 @@ start_time = datetime('now');
 %     STEP 3: Compute the spectrum for each tapered segment
 %     STEP 4: Take the mean of the tapered spectra
 
-%Generate DPSS tapers (STEP 1)
-[DPSS_tapers, DPSS_eigen] = dpss(winsize_samples, time_bandwidth, num_tapers);
+%Generate DPSS tapers (STEP 1), unless precomputed tapers were supplied
+if isempty(DPSS_tapers)
+    [DPSS_tapers, DPSS_eigen] = dpss(winsize_samples, time_bandwidth, num_tapers);
+end
 
 % pre-compute weights
 if weighting == 1
@@ -200,7 +209,7 @@ end
 %% PROCESS THE USER INPUT
 
 function [data, Fs, frequency_range, time_bandwidth, num_tapers, winsize_samples, winstep_samples,...
-    window_start, num_windows, nfft, detrend_opt, weighting, plot_on, verbose, xyflip] = process_input(data, Fs, varargin)
+    window_start, num_windows, nfft, detrend_opt, weighting, plot_on, verbose, xyflip, DPSS_tapers, DPSS_eigen] = process_input(data, Fs, varargin)
 
 % Parse inputs
 p = inputParser;
@@ -228,6 +237,11 @@ p.addOptional('weighting', default_weighting, @(x) isempty(x) || any(validatestr
 p.addOptional('plot_on', default_plot_on, @(x) isempty(x) || (islogical(x) && isscalar(x)));
 p.addOptional('verbose', default_verbose, @(x) isempty(x) || (islogical(x) && isscalar(x)));
 p.addOptional('xyflip', default_xyflip, @(x) isempty(x) || (islogical(x) && isscalar(x)));
+
+% Precomputed tapers (name-value only). 'taper_eigenvalues' is deliberately not named 'eigenvalues':
+% inputParser would read the existing positional weighting value 'eigen' as that parameter's name.
+p.addParameter('tapers', [], @(x) validateattributes(x, {'numeric'}, {'2d', 'real', 'nonempty'}));
+p.addParameter('taper_eigenvalues', [], @(x) validateattributes(x, {'numeric'}, {'vector', 'real', 'nonempty'}));
 
 parse(p, data, Fs, varargin{:});
 
@@ -348,6 +362,27 @@ end
 
 assert(winsize_samples<=length(data),['Window size is ' num2str(winsize_samples) ' samples but data is only ' num2str(length(data)) ' samples'])
 assert(winsize_samples>0, 'Window size must be positive');
+
+%Use precomputed tapers if supplied. The number of tapers then comes from the taper matrix,
+%and taper_params is only used for the displayed properties.
+DPSS_tapers = p.Results.tapers;
+DPSS_eigen = p.Results.taper_eigenvalues;
+if ~isempty(DPSS_tapers)
+    assert(size(DPSS_tapers, 1) == winsize_samples, ...
+        'Supplied tapers have %d samples but the window is %d samples', size(DPSS_tapers, 1), winsize_samples);
+    DPSS_tapers = double(DPSS_tapers);
+    num_tapers = size(DPSS_tapers, 2);
+
+    if isempty(DPSS_eigen)
+        assert(weighting == 0, 'taper_eigenvalues must be supplied with tapers for ''eigen'' or ''adapt'' weighting');
+        %Placeholder only: unity weighting does not use the eigenvalues
+        DPSS_eigen = ones(num_tapers, 1);
+    else
+        assert(numel(DPSS_eigen) == num_tapers, ...
+            'Got %d taper_eigenvalues for %d supplied tapers; the counts must match', numel(DPSS_eigen), num_tapers);
+        DPSS_eigen = double(DPSS_eigen(:));
+    end
+end
 
 if mod(data_window_params(2)*Fs,1)
     winstep_samples=round(data_window_params(2)*Fs);
