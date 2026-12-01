@@ -2,27 +2,36 @@ function [mt_spectrogram, stimes, sfreqs] = multitaper_spectrogram_mex(varargin)
 %MULTITAPER_SPECTROGRAM_MEX  Compute the multitaper spectrogram for time series data
 %
 %   Usage:
-%   Direct input:
-%   [spect,stimes,sfreqs] = multitaper_spectrogram_mex(data, Fs, frequency_range, taper_params, window_params, NFFT, detrend_opt, weighting, plot_on, verbose)
+%       [spect,stimes,sfreqs] = multitaper_spectrogram_mex(data, Fs, frequency_range, taper_params, window_params, NFFT, detrend_opt, weighting, plot_on, verbose, xyflip)
+%       [spect,stimes,sfreqs] = multitaper_spectrogram_mex(data, Fs, 'Name', Value, ...)
 %
 %   Input:
-%   data: <number of samples> x 1 vector - time series data -- required
-%   Fs: double - sampling frequency in Hz  -- required
+%       data: <number of samples> x 1 vector - time series data -- required
+%       Fs: double - sampling frequency in Hz -- required
 %
-%   (Can be positional or name-value pair arguments)
-%   frequency_range: 1x2 vector - [<min frequency>, <max frequency>] (default: [0 nyquist])
-%   taper_params: 1x2 vector - [<time-halfbandwidth product>, <number of tapers>] (default: [5 9])
-%   window_params: 1x2 vector - [window size (seconds), step size (seconds)] (default: [5 1])
-%   NFFT: double - NFFT size, adds zero padding for interpolation (closest 2^x) (default: 2^(nextpow2(<window samples>))
-%   detrend_opt: string - detrend data window ('linear' (default), 'constant', 'off');
-%   weighting: string - weighting of tapers ('unity' (default), 'eigen', 'adapt');
-%   plot_on: boolean to plot results (default: true)
-%   verbose: boolean to display spectrogram properties (default: true)
+%       (Can be positional or name-value pair arguments)
+%       frequency_range: 1x2 vector - [<min frequency>, <max frequency>] (default: [0 nyquist])
+%       taper_params: 1x2 vector - [<time-halfbandwidth product>, <number of tapers>] (default: [5 9])
+%       window_params: 1x2 vector - [window size (seconds), step size (seconds)] (default: [5 1])
+%       NFFT: double - minimum FFT length; the FFT uses max(2^nextpow2(<window samples>),
+%             2^nextpow2(NFFT)), so larger values add zero padding for interpolation (default: 0)
+%       detrend_opt: string - detrend data window ('linear' (default), 'constant', 'off')
+%       weighting: string - weighting of tapers ('unity' (default), 'eigen', 'adapt')
+%       plot_on: boolean to plot results (default: true)
+%       verbose: boolean to display spectrogram properties (default: true)
+%       xyflip: boolean - return the spectrogram as TxF instead of FxT (default: false)
+%
+%       (Name-value only)
+%       tapers: <window samples> x <number of tapers> matrix - precomputed DPSS tapers, e.g. from
+%               dpss(<window samples>, TW, K). Skips taper computation so tapers can be reused across
+%               calls; the number of tapers comes from the matrix (taper_params is only used for display).
+%       taper_eigenvalues: <number of tapers> x 1 vector - eigenvalues of the supplied tapers (second
+%               output of dpss). Required only for 'eigen' or 'adapt' weighting.
 %
 %   Output:
-%   spect: FxT matrix of spectral power
-%   stimes: 1XT vector of times for the center of the spectral bins
-%   sfreqs: 1XF vector of frequency bins for the spectrogram
+%       spect: FxT matrix of spectral power
+%       stimes: 1xT vector of times for the center of the spectral bins
+%       sfreqs: 1xF vector of frequency bins for the spectrogram
 %
 %   Example:
 %   In this example we create some chirp data and run the multitaper spectrogram on it.
@@ -64,14 +73,16 @@ function [mt_spectrogram, stimes, sfreqs] = multitaper_spectrogram_mex(varargin)
 %% PROCESS DATA AND PARAMETERS
 try
     %Process user input
-    [data, Fs, frequency_range, time_bandwidth, num_tapers, winsize_samples, winstep_samples, ~, ~, NFFT, detrend_opt, weighting, plot_on, verbose, xyflip] = process_input(varargin{:});
+    [data, Fs, frequency_range, time_bandwidth, num_tapers, winsize_samples, winstep_samples, ~, ~, NFFT, detrend_opt, weighting, plot_on, verbose, xyflip, DPSS_tapers, DPSS_eigen] = process_input(varargin{:});
 
     if verbose
         display_spectrogram_props([time_bandwidth num_tapers], [winsize_samples winstep_samples], frequency_range, detrend_opt, Fs, NFFT);
     end
 
-    %Generate DPSS tapers (STEP 1)
-    [DPSS_tapers, DPSS_eigen] = dpss(winsize_samples, time_bandwidth, num_tapers);
+    %Generate DPSS tapers (STEP 1), unless precomputed tapers were supplied
+    if isempty(DPSS_tapers)
+        [DPSS_tapers, DPSS_eigen] = dpss(winsize_samples, time_bandwidth, num_tapers);
+    end
 
     start_time = datetime('now');
     %Compute the multitaper spectrogram
@@ -125,7 +136,7 @@ end
 %% PROCESS THE USER INPUT
 
 function [data, Fs, frequency_range, time_bandwidth, num_tapers, winsize_samples, winstep_samples,...
-    window_start, num_windows, nfft, detrend_opt, weighting, plot_on, verbose, xyflip] = process_input(data, Fs, varargin)
+    window_start, num_windows, nfft, detrend_opt, weighting, plot_on, verbose, xyflip, DPSS_tapers, DPSS_eigen] = process_input(data, Fs, varargin)
 
 % Parse inputs
 p = inputParser;
@@ -153,6 +164,11 @@ p.addOptional('weighting', default_weighting, @(x) isempty(x) || any(validatestr
 p.addOptional('plot_on', default_plot_on, @(x) isempty(x) || (islogical(x) && isscalar(x)));
 p.addOptional('verbose', default_verbose, @(x) isempty(x) || (islogical(x) && isscalar(x)));
 p.addOptional('xyflip', default_xyflip, @(x) isempty(x) || (islogical(x) && isscalar(x)));
+
+% Precomputed tapers (name-value only). 'taper_eigenvalues' is deliberately not named 'eigenvalues':
+% inputParser would read the existing positional weighting value 'eigen' as that parameter's name.
+p.addParameter('tapers', [], @(x) validateattributes(x, {'numeric'}, {'2d', 'real', 'nonempty'}));
+p.addParameter('taper_eigenvalues', [], @(x) validateattributes(x, {'numeric'}, {'vector', 'real', 'nonempty'}));
 
 parse(p, data, Fs, varargin{:});
 
@@ -274,6 +290,27 @@ end
 assert(winsize_samples<=length(data),['Window size is ' num2str(winsize_samples) ' samples but data is only ' num2str(length(data)) ' samples'])
 assert(winsize_samples>0, 'Window size must be positive');
 
+%Use precomputed tapers if supplied. The number of tapers then comes from the taper matrix,
+%and taper_params is only used for the displayed properties.
+DPSS_tapers = p.Results.tapers;
+DPSS_eigen = p.Results.taper_eigenvalues;
+if ~isempty(DPSS_tapers)
+    assert(size(DPSS_tapers, 1) == winsize_samples, ...
+        'Supplied tapers have %d samples but the window is %d samples', size(DPSS_tapers, 1), winsize_samples);
+    DPSS_tapers = double(DPSS_tapers);
+    num_tapers = size(DPSS_tapers, 2);
+
+    if isempty(DPSS_eigen)
+        assert(weighting == 0, 'taper_eigenvalues must be supplied with tapers for ''eigen'' or ''adapt'' weighting');
+        %Placeholder only: unity weighting does not use the eigenvalues
+        DPSS_eigen = ones(num_tapers, 1);
+    else
+        assert(numel(DPSS_eigen) == num_tapers, ...
+            'Got %d taper_eigenvalues for %d supplied tapers; the counts must match', numel(DPSS_eigen), num_tapers);
+        DPSS_eigen = double(DPSS_eigen(:));
+    end
+end
+
 if mod(data_window_params(2)*Fs,1)
     winstep_samples=round(data_window_params(2)*Fs);
     if mod(data_window_params(2)*Fs,1)>1e-10 %Do not output error if precision issue
@@ -298,12 +335,10 @@ window_start = 1:winstep_samples:N-winsize_samples+1;
 %Number of windows
 num_windows = length(window_start);
 
-%Number of points in the FFT
-if NFFT_val == 0
-    nfft = 2^(nextpow2(winsize_samples));
-else
-    nfft = 2^nextpow2(NFFT_val);
-end
+%Number of points in the FFT: at least the window length rounded up to a power of 2, so the data
+%are never truncated; a larger NFFT_val adds zero padding. This matches the compiled mex
+%(multitaper_spectrogram_coder). NFFT_val = 0 gives 2^nextpow2(0) = 1, i.e. the window-based default.
+nfft = max(2^nextpow2(winsize_samples), 2^nextpow2(NFFT_val));
 end
 
 %% DISPLAY SPECTROGRAM PROPERTIES
