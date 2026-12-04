@@ -304,13 +304,7 @@ pub fn compute_spectrogram(
                 },
             );
 
-        // Scatter chunk rows (chunk_len, nfreq_out) into output (nfreq_out, num_windows).
-        for (i_in_chunk, row) in chunk_out.axis_iter(Axis(0)).enumerate() {
-            let w = chunk_start + i_in_chunk;
-            for (oi, v) in row.iter().enumerate() {
-                output[[oi, w]] = *v;
-            }
-        }
+        copy_chunk_into_output(&chunk_out, &mut output, chunk_start);
     }
 
     Ok(SpectrogramOutput {
@@ -318,6 +312,31 @@ pub fn compute_spectrogram(
         stimes,
         sfreqs: sfreqs_out,
     })
+}
+
+/// Copy one chunk of windows into the output spectrogram.
+///
+/// `chunk_out` is `(chunk_len, nfreq_out)`, one row per window. `output` is
+/// `(nfreq_out, num_windows)`, one column per window, and the chunk fills
+/// the columns `chunk_start..chunk_start + chunk_len`. So this is a
+/// transpose of the chunk into a block of columns.
+///
+/// Each frequency row of the block is one parallel task. A task writes one
+/// contiguous run of the output, which a window-by-window copy cannot do:
+/// that writes one value into every row of the output for each window.
+fn copy_chunk_into_output(chunk_out: &Array2<f64>, output: &mut Array2<f64>, chunk_start: usize) {
+    let chunk_len = chunk_out.nrows();
+    let chunk_end = chunk_start + chunk_len;
+    let mut output_block = output.slice_mut(s![.., chunk_start..chunk_end]);
+    output_block
+        .axis_iter_mut(Axis(0))
+        .into_par_iter()
+        .enumerate()
+        .for_each(|(freq_index, mut output_row)| {
+            for i_in_chunk in 0..chunk_len {
+                output_row[i_in_chunk] = chunk_out[[i_in_chunk, freq_index]];
+            }
+        });
 }
 
 /// High-level multitaper-spectrogram entry point. Mirrors MATLAB's
@@ -448,4 +467,47 @@ fn py_compute_spectrogram<'py>(
 fn multitaper_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_compute_spectrogram, m)?)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Window-by-window copy: one value into every output row per window.
+    fn copy_chunk_plain(chunk_out: &Array2<f64>, output: &mut Array2<f64>, chunk_start: usize) {
+        for (i_in_chunk, row) in chunk_out.axis_iter(Axis(0)).enumerate() {
+            let w = chunk_start + i_in_chunk;
+            for (oi, v) in row.iter().enumerate() {
+                output[[oi, w]] = *v;
+            }
+        }
+    }
+
+    #[test]
+    fn copy_chunk_into_output_matches_plain_copy() {
+        // (nfreq_out, num_windows, chunk_len): a last chunk shorter than
+        // the others, one chunk for everything, one window, one frequency
+        // and no frequencies.
+        let cases: &[(usize, usize, usize)] =
+            &[(7, 23, 10), (7, 23, 23), (7, 23, 64), (5, 1, 4), (1, 50, 8), (0, 9, 4)];
+        for &(nfreq_out, num_windows, chunk_len_max) in cases {
+            let mut expected = Array2::<f64>::zeros((nfreq_out, num_windows));
+            let mut found = Array2::<f64>::zeros((nfreq_out, num_windows));
+            let mut next_value = 0.5f64;
+            for chunk_start in (0..num_windows).step_by(chunk_len_max) {
+                let chunk_end = (chunk_start + chunk_len_max).min(num_windows);
+                let mut chunk = Array2::<f64>::zeros((chunk_end - chunk_start, nfreq_out));
+                for v in chunk.iter_mut() {
+                    *v = next_value;
+                    next_value = next_value * 1.000_1 + 0.25;
+                }
+                copy_chunk_plain(&chunk, &mut expected, chunk_start);
+                copy_chunk_into_output(&chunk, &mut found, chunk_start);
+            }
+            assert_eq!(found.dim(), expected.dim());
+            for (a, b) in found.iter().zip(expected.iter()) {
+                assert_eq!(a.to_bits(), b.to_bits());
+            }
+        }
+    }
 }
